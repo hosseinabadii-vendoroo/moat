@@ -93,6 +93,117 @@ export function buildSpec(form) {
   return t;
 }
 
+// The form values for an existing rule, or null if the form can't show every
+// part of it (an interface, an app profile, a routed rule...). Checked by
+// rebuilding the rule from the form and comparing word for word.
+export function formFromRule(rule) {
+  if (!rule || rule.iface || rule.app) return null;
+  const form = {
+    action: rule.action,
+    dir: rule.dir,
+    ip: rule.remote && rule.remote !== 'any' ? rule.remote : '',
+    port: rule.port || '',
+    proto: rule.proto || 'both',
+    comment: rule.comment || ''
+  };
+  const same = (a, b) => a.length === b.length && a.every((t, i) => t === b[i]);
+  return same(buildSpec(form), rule.tokens) ? form : null;
+}
+
+function isIPv6Token(tok) {
+  return isValidAddress(tok) && !isIPv4(tok.split('/')[0]);
+}
+
+// True if the rule only applies to IPv6 (it names an IPv6 address).
+export function isV6Only(tokens) {
+  return tokens.some((t, i) => (tokens[i - 1] === 'from' || tokens[i - 1] === 'to') && isIPv6Token(t));
+}
+
+// ufw numbers IPv4 rules first (1..n), then IPv6-only ones. A rule with no
+// address counts as IPv4 for this. Returns the number `ufw insert` would use
+// for the rule at `index` in the `ufw show added` list, or null for IPv6-only.
+export function insertPosition(specs, index) {
+  if (isV6Only(specs[index])) return null;
+  return specs.slice(0, index).filter((s) => !isV6Only(s)).length + 1;
+}
+
+export function withoutComment(spec) {
+  const i = spec.indexOf('comment');
+  return i < 0 ? spec : [...spec.slice(0, i), ...spec.slice(i + 2)];
+}
+
+// How to edit a rule, as ordered steps. ufw has no edit command, so the new
+// rule goes where the old one was and the old one is removed. For a kill switch
+// the order matters:
+//  - old rule allows: remove it first. The moment in between only blocks more.
+//  - old rule blocks/refuses/limits: add the new one first, so nothing slips through.
+//  - only the note changed: ufw sees the same rule, so remove first.
+// Steps: { op: 'delete', spec } and { op: 'add', spec, insert? }.
+export function replacePlan(specs, oldSpec, spec) {
+  const key = (s) => JSON.stringify(s);
+  const index = specs.findIndex((s) => key(s) === key(oldSpec));
+  if (index < 0) return null;
+  const sameRule = key(withoutComment(oldSpec)) === key(withoutComment(spec));
+  const removeFirst = oldSpec[0] === 'allow' || sameRule;
+  let pos = isV6Only(oldSpec) || isV6Only(spec) ? null : insertPosition(specs, index);
+  if (removeFirst) {
+    const numV4 = specs.filter((s) => !isV6Only(s)).length;
+    if (pos && pos > numV4 - 1) pos = null; // it was the last one: append
+  }
+  const add = pos ? { op: 'add', spec, insert: pos } : { op: 'add', spec };
+  const del = { op: 'delete', spec: oldSpec };
+  return removeFirst ? [del, add] : [add, del];
+}
+
+const OPENS = new Set(['allow', 'limit']);
+
+// How to move the firewall from `cur` to `target` (both { enabled, incoming,
+// outgoing, rules }) without ever turning it off or letting through anything
+// that neither of them lets through. Used for Undo, Restore and Import.
+//  1. Rules at the top that both share stay as they are.
+//  2. While the rest change, a default of "allow" becomes "deny".
+//  3. The old rules below that point go: the ones that let traffic through
+//     first, then the ones that block. So removing a block never uncovers an allow.
+//  4. The new rules are added top to bottom, so at every moment the list is
+//     the start of the new list with "deny" for everything else.
+//  5. Then the new defaults, then on/off.
+// Steps: delete, add (as in replacePlan), { op: 'default', direction, policy },
+// { op: 'enable', on }.
+export function restorePlan(cur, target) {
+  const key = (s) => JSON.stringify(s);
+  let k = 0;
+  while (k < cur.rules.length && k < target.rules.length && key(cur.rules[k]) === key(target.rules[k])) k++;
+  const oldTail = cur.rules.slice(k);
+  const newTail = target.rules.slice(k);
+  const steps = [];
+  const policy = { incoming: cur.incoming, outgoing: cur.outgoing };
+  if (cur.enabled && (oldTail.length || newTail.length)) {
+    for (const direction of ['incoming', 'outgoing']) {
+      if (policy[direction] === 'allow') {
+        steps.push({ op: 'default', direction, policy: 'deny' });
+        policy[direction] = 'deny';
+      }
+    }
+  }
+  const opens = (s) => OPENS.has(s[0]);
+  for (const spec of [...oldTail.filter(opens), ...oldTail.filter((s) => !opens(s))]) {
+    steps.push({ op: 'delete', spec });
+  }
+  for (const spec of newTail) steps.push({ op: 'add', spec });
+  for (const direction of ['incoming', 'outgoing']) {
+    if (policy[direction] !== target[direction]) steps.push({ op: 'default', direction, policy: target[direction] });
+  }
+  if (Boolean(cur.enabled) !== Boolean(target.enabled)) steps.push({ op: 'enable', on: Boolean(target.enabled) });
+  return steps;
+}
+
+export function stepCommand(step) {
+  if (step.op === 'default') return `sudo ufw default ${step.policy} ${step.direction}`;
+  if (step.op === 'enable') return step.on ? 'sudo ufw enable' : 'sudo ufw disable';
+  if (step.op === 'delete') return specToCommand(['delete', ...withoutComment(step.spec)]);
+  return step.insert ? specToCommand(['insert', String(step.insert), ...step.spec]) : specToCommand(step.spec);
+}
+
 export function quoteToken(tok) {
   return /^[A-Za-z0-9._:/,@%+=-]+$/.test(tok) ? tok : "'" + tok.replace(/'/g, "'\\''") + "'";
 }

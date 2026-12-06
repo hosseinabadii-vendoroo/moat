@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import Icon from '../components/Icon.jsx';
 import Seg from '../components/Seg.jsx';
 import { TIPS } from '../lib/tips.js';
-import { buildSpec, serviceName, specToCommand, validateForm } from '../lib/ufw.js';
+import { buildSpec, replacePlan, serviceName, specToCommand, stepCommand, validateForm } from '../lib/ufw.js';
 
 const ACTION_LABEL = { allow: 'Allow', deny: 'Block', reject: 'Refuse', limit: 'Limit' };
 
@@ -21,10 +21,14 @@ function sentence(f) {
   return `${f.action === 'allow' ? 'Let' : verb} connections from this computer out to ${ip || 'any address'} on ${portPart}.`;
 }
 
-export default function AddRule({ dir, initial, onClose, act, busy, showCommands }) {
-  const [f, setF] = useState({ action: 'allow', dir, ip: '', port: '', proto: 'tcp', comment: '', ...initial });
+export default function AddRule({ fw, dir, initial, editing, onClose, act, busy, showCommands }) {
+  const [f, setF] = useState(() => {
+    const { editing: _e, ...init } = initial || {};
+    return { action: 'allow', dir, ip: '', port: '', proto: 'tcp', comment: '', ...init };
+  });
   const [tried, setTried] = useState(false);
   const errors = validateForm(f);
+  const unchanged = editing && JSON.stringify(buildSpec(f)) === JSON.stringify(editing.tokens);
   const ok = Object.keys(errors).length === 0;
   const set = (patch) => setF((x) => ({ ...x, ...patch }));
   const hint = serviceName(f.port.trim());
@@ -38,8 +42,12 @@ export default function AddRule({ dir, initial, onClose, act, busy, showCommands
   async function save() {
     setTried(true);
     if (!ok) return;
+    if (unchanged) return onClose();
     const name = hint || (f.port ? 'port ' + f.port : f.ip);
-    const done = await act({ kind: 'addRule', spec: buildSpec(f), what: `Rule added: ${ACTION_LABEL[f.action].toLowerCase()} ${name}${f.ip ? (f.dir === 'in' ? ' from ' : ' to ') + f.ip : ''}` });
+    const summary = `${ACTION_LABEL[f.action].toLowerCase()} ${name}${f.ip ? (f.dir === 'in' ? ' from ' : ' to ') + f.ip : ''}`;
+    const done = editing
+      ? await act({ kind: 'replaceRule', oldSpec: editing.tokens, spec: buildSpec(f), what: `Rule edited: now ${summary}` })
+      : await act({ kind: 'addRule', spec: buildSpec(f), what: `Rule added: ${summary}` });
     if (done) onClose();
   }
 
@@ -49,7 +57,7 @@ export default function AddRule({ dir, initial, onClose, act, busy, showCommands
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div role="dialog" aria-modal="true" aria-labelledby="add-h" className="dialog">
         <div className="spread">
-          <h2 id="add-h" style={{ fontSize: 18 }}>{f.dir === 'in' ? 'Add an incoming rule' : 'Add an outgoing rule'}</h2>
+          <h2 id="add-h" style={{ fontSize: 18 }}>{editing ? (f.dir === 'in' ? 'Edit incoming rule' : 'Edit outgoing rule') : (f.dir === 'in' ? 'Add an incoming rule' : 'Add an outgoing rule')}</h2>
           <button type="button" className="icon-btn" style={{ border: 0 }} aria-label="Close" onClick={onClose}><Icon name="close" /></button>
         </div>
 
@@ -90,12 +98,17 @@ export default function AddRule({ dir, initial, onClose, act, busy, showCommands
         <div className="preview">
           <div className="small muted" style={{ marginBottom: 4 }}>In plain words</div>
           <div style={{ fontWeight: 500 }}>{sentence(f)}</div>
-          {showCommands && ok && <><div className="small muted" style={{ margin: '10px 0 4px' }}>Command that will run</div><code className="cmd">{specToCommand(buildSpec(f))}</code></>}
+          {showCommands && ok && !editing && <><div className="small muted" style={{ margin: '10px 0 4px' }}>Command that will run</div><code className="cmd">{specToCommand(buildSpec(f))}</code></>}
+          {showCommands && ok && editing && !unchanged && <><div className="small muted" style={{ margin: '10px 0 4px' }}>Commands that will run</div>
+            {(replacePlan(fw.rules.map((r) => r.tokens), editing.tokens, buildSpec(f)) || []).map((step) => (
+              <div key={step.op}><code className="cmd">{stepCommand(step)}</code></div>
+            ))}
+            <div className="small muted" style={{ marginTop: 6 }}>ufw can’t change a rule in place, so Moat puts the new one in the same spot and removes the old one.</div></>}
         </div>
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
           <button type="button" className="btn" style={{ minHeight: 44 }} onClick={onClose}>Cancel</button>
-          <button type="button" className="btn btn-primary" disabled={busy} onClick={save}>Add rule</button>
+          <button type="button" className="btn btn-primary" disabled={busy || unchanged} onClick={save}>{editing ? 'Save changes' : 'Add rule'}</button>
         </div>
       </div>
     </div>

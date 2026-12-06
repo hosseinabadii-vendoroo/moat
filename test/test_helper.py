@@ -72,10 +72,10 @@ class DemoProcessTest(unittest.TestCase):
             self.assertTrue(ask({'id': 4, 'cmd': 'delete_rule', 'args': {'spec': ['deny', 'from', '203.0.113.9', 'to', 'any']}})['ok'])
             bad = ask({'id': 5, 'cmd': 'add_rule', 'args': {'spec': ['allow', '$(reboot)']}})
             self.assertFalse(bad['ok'])
-            self.assertTrue(ask({'id': 6, 'cmd': 'reset_and_apply', 'args': {'enabled': False, 'incoming': 'reject', 'outgoing': 'allow', 'rules': [['allow', '22/tcp']]}})['ok'])
-            verbose = ask({'id': 7, 'cmd': 'status'})['result']['verbose']
-            self.assertIn('Status: inactive', verbose)
-            self.assertIn('reject (incoming)', verbose)
+            # Moat never resets the firewall (that switches it off), so the helper can't.
+            self.assertFalse(ask({'id': 6, 'cmd': 'reset_and_apply', 'args': {'enabled': True, 'incoming': 'deny', 'outgoing': 'allow', 'rules': []}})['ok'])
+            self.assertTrue(ask({'id': 7, 'cmd': 'set_default', 'args': {'direction': 'incoming', 'policy': 'reject'}})['ok'])
+            self.assertIn('reject (incoming)', ask({'id': 8, 'cmd': 'status'})['result']['verbose'])
         finally:
             p.stdin.close()
             p.wait(timeout=5)

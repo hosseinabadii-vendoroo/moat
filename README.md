@@ -2,7 +2,7 @@
 
 A friendly desktop app for the **ufw** firewall on Ubuntu. Moat lets you see what your firewall is doing and change it without typing terminal commands. Each change still shows the exact `ufw` command it runs, so you can learn from it.
 
-Version **0.2.1** (see [CHANGELOG.md](CHANGELOG.md)).
+Version **0.3.1** (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## Install
 
@@ -11,7 +11,7 @@ Build the package, then install it. Ubuntu asks for your password to install:
 ```bash
 npm install
 npm run deb
-sudo apt install ./release/moat_0.2.1_amd64.deb
+sudo apt install ./release/moat_0.3.1_amd64.deb
 ```
 
 Moat then shows up in your app menu. You can also start it by typing `moat` in a terminal. It asks for your password once when it opens, so it can read and change the firewall.
@@ -69,7 +69,7 @@ flowchart LR
 - **The main process** (`electron/main.js`) takes a snapshot of your rules before every change (`history.json` in `~/.config/Moat/`), then asks the helper to make the change.
 - **The helper** (`helper/moat_helper.py`) is the only part that runs as root. It starts once through `pkexec`, accepts a fixed list of commands, checks every word of a rule, and runs ufw directly, never through a shell.
 - **Rules are read** from `ufw show added`, so they're shown in the same words you'd type. Rules are deleted by their wording, not by number, so the IPv4 and IPv6 copies of a rule go together.
-- **Restore** resets ufw, then re-applies the saved defaults, rules and on/off state.
+- **Restore** (and Undo, and Import) changes only the rules that differ, with the firewall on the whole time, so it never lets through more than the old or the new setup would.
 
 ## Tests
 

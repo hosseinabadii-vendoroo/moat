@@ -1,7 +1,7 @@
 {
   "name": "moat",
   "productName": "Moat",
-  "version": "0.2.1",
+  "version": "0.3.1",
   "description": "A friendly desktop app for managing the ufw firewall on Ubuntu",
   "type": "module",
   "main": "electron/main.js",

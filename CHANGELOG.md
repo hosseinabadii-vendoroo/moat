@@ -2,6 +2,26 @@
 
 All notable changes to Moat are listed here. Moat uses [semantic versioning](https://semver.org): MAJOR.MINOR.PATCH.
 
+## [0.3.1] - 2026-12-06
+
+### Fixed
+- **Undo, Restore and Import no longer switch the firewall off.** They used `ufw reset`, which turned the firewall off for a second or two, so traffic could leave without the VPN. Now Moat changes only the rules that differ, with the firewall on the whole time:
+  - rules at the top that are already the same stay untouched;
+  - while rules change, a default of "allow" becomes "deny" for those few seconds;
+  - old rules that let traffic through are removed before old rules that block;
+  - new rules are added top to bottom.
+  At every moment the firewall lets through no more than the old or the new setup would. A VPN connection may pause for a few seconds if its rules are being rebuilt.
+
+### Security
+- The root helper can no longer reset the firewall; that command is gone.
+
+## [0.3.0] - 2026-12-06
+
+### Added
+- **Edit** button on each rule. It opens the rule form filled in; Save puts the changed rule in the same place in the list and removes the old one, as one change with one Undo.
+- The order is chosen to keep a VPN kill switch safe: for Allow rules the old one is removed first, so the moment in between only blocks more; for Block, Refuse and Limit rules the new one goes in first.
+- Rules the form can't fully show (for example "allow out on tun0", which names a network interface) can't be edited; the button explains why.
+
 ## [0.2.1] - 2026-12-06
 
 ### Fixed

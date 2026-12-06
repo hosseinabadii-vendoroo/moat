@@ -101,16 +101,6 @@ class RealUfw:
         except RuntimeError:
             return self.ufw('--force', 'delete', *spec)
 
-    def reset_and_apply(self, enabled: bool, incoming: str, outgoing: str, rules: list[Spec]) -> str:
-        self.ufw('--force', 'reset')
-        self.ufw('default', incoming, 'incoming')
-        self.ufw('default', outgoing, 'outgoing')
-        for spec in rules:
-            self.ufw(*spec)
-        if enabled:
-            self.ufw('--force', 'enable')
-        return 'ok'
-
     def logs(self, lines: int) -> str:
         path = '/var/log/ufw.log'
         if os.path.exists(path):
@@ -188,10 +178,6 @@ class DemoUfw:
                 self.save(); return 'ok'
         raise RuntimeError('Could not delete non-existent rule')
 
-    def reset_and_apply(self, enabled: bool, incoming: str, outgoing: str, rules: list[Spec]) -> str:
-        self.state.update({'enabled': bool(enabled), 'incoming': incoming, 'outgoing': outgoing, 'rules': rules})
-        self.save(); return 'ok'
-
     def logs(self, lines: int) -> str:
         return '\n'.join([
             'Dec  6 13:44:19 demo kernel: [UFW BLOCK] IN=wlp2s0 OUT= MAC= SRC=192.168.1.40 DST=192.168.1.20 PROTO=UDP SPT=57621 DPT=57621',
@@ -239,14 +225,6 @@ def handle(backend: Union[RealUfw, DemoUfw], req: dict[str, Any]) -> Result:
         return backend.add_rule(validate_spec(a.get('spec')), insert)
     if cmd == 'delete_rule':
         return backend.delete_rule(validate_spec(a.get('spec')))
-    if cmd == 'reset_and_apply':
-        if a.get('incoming') not in POLICIES or a.get('outgoing') not in POLICIES:
-            raise BadRequest('bad default policy')
-        rules = a.get('rules')
-        if not isinstance(rules, list) or len(rules) > 500:
-            raise BadRequest('bad rule list')
-        rules = [validate_spec(r) for r in rules]
-        return backend.reset_and_apply(bool(a.get('enabled')), a['incoming'], a['outgoing'], rules)
     if cmd == 'logs':
         n = a.get('lines', 400)
         if not isinstance(n, int) or not 1 <= n <= 5000:

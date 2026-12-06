@@ -98,3 +98,81 @@ test('matches addresses, ports and rules', () => {
   assert.equal(m.rule.comment, 'SSH home');
   assert.equal(findMatchingRule(rules, { dir: 'in', port: '22', proto: 'tcp', remote: '10.0.0.1' }), null);
 });
+
+test('edit form round-trips only rules it can show', async () => {
+  const { formFromRule } = await import('../src/lib/ufw.js');
+  const rules = parseAdded(`ufw allow out on tun0
+ufw allow out to 203.0.113.10 port 1194 proto udp
+ufw allow out to 192.168.50.0/24
+ufw allow from 192.168.1.0/24 to any port 22 proto tcp comment 'SSH home'
+ufw allow 22/tcp
+ufw allow OpenSSH
+ufw allow in on wlo1 to any port 8080`);
+  assert.equal(formFromRule(rules[0]), null);
+  assert.deepEqual(formFromRule(rules[1]), { action: 'allow', dir: 'out', ip: '203.0.113.10', port: '1194', proto: 'udp', comment: '' });
+  assert.deepEqual(formFromRule(rules[2]), { action: 'allow', dir: 'out', ip: '192.168.50.0/24', port: '', proto: 'both', comment: '' });
+  assert.equal(formFromRule(rules[3]).comment, 'SSH home');
+  assert.ok(formFromRule(rules[4]));
+  assert.equal(formFromRule(rules[5]), null);
+  assert.equal(formFromRule(rules[6]), null);
+});
+
+test('insert positions count IPv4 rules first', async () => {
+  const { insertPosition, isV6Only } = await import('../src/lib/ufw.js');
+  const specs = [['allow', '22/tcp'], ['allow', 'from', 'fe80::1', 'to', 'any'], ['deny', 'out', 'to', '10.0.0.0/8'], ['allow', '6000:6010/tcp']];
+  assert.ok(isV6Only(specs[1]) && !isV6Only(specs[3]));
+  assert.deepEqual(specs.map((_, i) => insertPosition(specs, i)), [1, null, 2, 3]);
+});
+
+test('edit plan keeps the spot and picks a safe order', async () => {
+  const { replacePlan, stepCommand } = await import('../src/lib/ufw.js');
+  const specs = [
+    ['allow', 'out', 'on', 'tun0'],
+    ['allow', 'out', 'to', '203.0.113.10', 'port', '1194', 'proto', 'udp'],
+    ['deny', '3306/tcp'],
+    ['allow', 'out', 'to', '198.51.100.20', 'port', '1194', 'proto', 'udp']
+  ];
+  // New VPN server address: allow rule, so remove first, then insert at 2.
+  const vpn = replacePlan(specs, specs[1], ['allow', 'out', 'to', '203.0.113.11', 'port', '1194', 'proto', 'udp']);
+  assert.deepEqual(vpn.map(stepCommand), [
+    'sudo ufw delete allow out to 203.0.113.10 port 1194 proto udp',
+    'sudo ufw insert 2 allow out to 203.0.113.11 port 1194 proto udp'
+  ]);
+  // Block rule: add the new one first so nothing slips through.
+  assert.deepEqual(replacePlan(specs, specs[2], ['deny', '5432/tcp']).map((s) => s.op), ['add', 'delete']);
+  assert.equal(replacePlan(specs, specs[2], ['deny', '5432/tcp'])[0].insert, 3);
+  // Last rule: nothing after it, so append.
+  assert.equal(replacePlan(specs, specs[3], ['allow', 'out', 'to', '198.51.100.21', 'port', '1194', 'proto', 'udp'])[1].insert, undefined);
+  // Rule no longer there.
+  assert.equal(replacePlan(specs, ['allow', '1/tcp'], ['allow', '2/tcp']), null);
+});
+
+test('restore never switches the firewall off or opens extra holes', async () => {
+  const { restorePlan, stepCommand } = await import('../src/lib/ufw.js');
+  const vpn = ['allow', 'out', 'on', 'tun0'];
+  const srvA = ['allow', 'out', 'to', '203.0.113.10', 'port', '1194', 'proto', 'udp'];
+  const srvB = ['allow', 'out', 'to', '203.0.113.11', 'port', '1194', 'proto', 'udp'];
+  const lan = ['allow', 'out', 'to', '192.168.50.0/24'];
+  const cur = { enabled: true, incoming: 'deny', outgoing: 'deny', rules: [vpn, srvB, lan] };
+  const target = { enabled: true, incoming: 'deny', outgoing: 'deny', rules: [vpn, srvA, lan] };
+  // Undo a VPN-server edit: the tun0 rule stays, the rest is rebuilt in order.
+  assert.deepEqual(restorePlan(cur, target).map(stepCommand), [
+    'sudo ufw delete allow out to 203.0.113.11 port 1194 proto udp',
+    'sudo ufw delete allow out to 192.168.50.0/24',
+    'sudo ufw allow out to 203.0.113.10 port 1194 proto udp',
+    'sudo ufw allow out to 192.168.50.0/24'
+  ]);
+  const plan2 = restorePlan(
+    { enabled: true, incoming: 'deny', outgoing: 'allow', rules: [['deny', 'from', '1.2.3.4', 'to', 'any'], ['allow', '22/tcp']] },
+    { enabled: true, incoming: 'deny', outgoing: 'allow', rules: [] });
+  // Default "allow" goes to "deny" while rules change; allows go before blocks.
+  assert.deepEqual(plan2.map(stepCommand), [
+    'sudo ufw default deny outgoing',
+    'sudo ufw delete allow 22/tcp',
+    'sudo ufw delete deny from 1.2.3.4 to any',
+    'sudo ufw default allow outgoing'
+  ]);
+  assert.ok(!plan2.some((s) => s.op === 'enable'));
+  // Same rules, only a default changed: no rule churn.
+  assert.deepEqual(restorePlan({ ...cur, outgoing: 'allow' }, cur).map(stepCommand), ['sudo ufw default deny outgoing']);
+});

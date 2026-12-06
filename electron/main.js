@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { HelperClient, INSTALLED_HELPER } from './helper-client.js';
 import { History } from './history.js';
 import {
-  parseAdded, parseVerbose, parseLog, parseSs, specToCommand, ACTIONS, POLICIES
+  parseAdded, parseVerbose, parseLog, parseSs, specToCommand, replacePlan, restorePlan, stepCommand, withoutComment, ACTIONS, POLICIES
 } from '../src/lib/ufw.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -97,11 +97,6 @@ function snapshotOf(state) {
   };
 }
 
-function withoutComment(spec) {
-  const i = spec.indexOf('comment');
-  return i < 0 ? spec : [...spec.slice(0, i), ...spec.slice(i + 2)];
-}
-
 function checkSpec(spec) {
   if (!Array.isArray(spec) || !spec.length || !ACTIONS.includes(spec[0]) || !spec.every((t) => typeof t === 'string')) {
     throw new Error('Invalid rule');
@@ -117,16 +112,29 @@ function checkSnapshot(s) {
   return { enabled: Boolean(s.enabled), incoming: s.incoming, outgoing: s.outgoing, rules: s.rules };
 }
 
-async function applySnapshot(snap) {
-  await helper.request('reset_and_apply', {
-    enabled: snap.enabled, incoming: snap.incoming, outgoing: snap.outgoing, rules: snap.rules
-  });
+// Move the firewall to `target` step by step, never switching it off (see
+// restorePlan). Returns the commands that ran, for History.
+async function applySnapshot(cur, target) {
+  const steps = restorePlan(cur, target);
+  for (const [i, step] of steps.entries()) {
+    try {
+      if (step.op === 'default') await helper.request('set_default', { direction: step.direction, policy: step.policy });
+      else if (step.op === 'enable') await helper.request('set_enabled', { on: step.on });
+      else if (step.op === 'delete') await helper.request('delete_rule', { spec: step.spec });
+      else await helper.request('add_rule', { spec: step.spec });
+    } catch (e) {
+      throw new Error(`Restore stopped at step ${i + 1} of ${steps.length} (${stepCommand(step)}): ${e.message} `
+        + 'The firewall stayed on and is blocking at least as much as before. Try the restore again.');
+    }
+  }
+  return restoreCommand(steps);
 }
 
-function restoreCommand(snap) {
-  return `sudo ufw --force reset && sudo ufw default ${snap.incoming} incoming && sudo ufw default ${snap.outgoing} outgoing`
-    + ` && … re-add ${snap.rules.length} rule${snap.rules.length === 1 ? '' : 's'}`
-    + (snap.enabled ? ' && sudo ufw enable' : '');
+function restoreCommand(steps) {
+  if (!steps.length) return 'Nothing to change';
+  const shown = steps.slice(0, 8).map(stepCommand);
+  if (steps.length > 8) shown.push(`… ${steps.length - 8} more`);
+  return shown.join(' && ');
 }
 
 // ---------- IPC ----------
@@ -168,6 +176,28 @@ handle('moat:listening', async () => parseSs(await helper.request('listening')))
 
 handle('moat:history', async () => history.list());
 
+// Edit a rule by following replacePlan's steps. If the step after a delete
+// fails, put the old rule back so a failed edit changes nothing.
+async function replaceRule(specs, oldSpec, spec) {
+  const plan = replacePlan(specs, oldSpec, spec);
+  if (!plan) throw new Error('That rule has changed since Moat last looked. Refresh and try again.');
+  const done = [];
+  for (const step of plan) {
+    try {
+      if (step.op === 'delete') await helper.request('delete_rule', { spec: step.spec });
+      else await helper.request('add_rule', step.insert ? { spec: step.spec, insert: step.insert } : { spec: step.spec });
+    } catch (e) {
+      if (done[0]?.op === 'delete') {
+        const back = plan.find((x) => x.op === 'add');
+        await helper.request('add_rule', back.insert ? { spec: oldSpec, insert: back.insert } : { spec: oldSpec }).catch(() => {});
+      }
+      throw e;
+    }
+    done.push(step);
+  }
+  return plan.map(stepCommand).join(' && ');
+}
+
 // change: { kind, what, ...args }
 handle('moat:change', async (change) => {
   const before = snapshotOf(await readState());
@@ -199,6 +229,10 @@ handle('moat:change', async (change) => {
       cmd = specToCommand(['delete', ...withoutComment(spec)]);
       break;
     }
+    case 'replaceRule': {
+      cmd = await replaceRule(before.rules, checkSpec(change.oldSpec), checkSpec(change.spec));
+      break;
+    }
     default:
       throw new Error('Unknown change');
   }
@@ -210,8 +244,8 @@ handle('moat:restore', async (id) => {
   if (!entry) throw new Error('That saved copy no longer exists.');
   const before = snapshotOf(await readState());
   const target = checkSnapshot(entry.before);
-  await applySnapshot(target);
-  return history.add({ what: 'Restored rules to before: ' + entry.what, cmd: restoreCommand(target), before });
+  const cmd = await applySnapshot(before, target);
+  return history.add({ what: 'Restored rules to before: ' + entry.what, cmd, before });
 });
 
 handle('moat:export', async () => {
@@ -240,8 +274,8 @@ handle('moat:import', async () => {
   if (data.app !== 'moat') throw new Error('This file was not exported by Moat.');
   const target = checkSnapshot(data);
   const before = snapshotOf(await readState());
-  await applySnapshot(target);
-  return history.add({ what: 'Imported rules from ' + path.basename(res.filePaths[0]), cmd: restoreCommand(target), before });
+  const cmd = await applySnapshot(before, target);
+  return history.add({ what: 'Imported rules from ' + path.basename(res.filePaths[0]), cmd, before });
 });
 
 // ---------- lifecycle ----------

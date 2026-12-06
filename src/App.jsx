@@ -160,14 +160,15 @@ export default function App() {
       <main className="main">
         {view === 'overview' && <Overview {...shared} logs={logs} todayInfo={logInfo} listening={listening} history={history} setView={setView}
           undo={(h) => restore(h, 'Undid: ' + h.what)} />}
-        {view === 'rules' && <Rules {...shared} tab={ruleTab} setTab={setRuleTab} openAdd={() => setAdd({ dir: ruleTab })} />}
+        {view === 'rules' && <Rules {...shared} tab={ruleTab} setTab={setRuleTab} openAdd={() => setAdd({ dir: ruleTab })}
+          openEdit={(rule, form) => setAdd({ ...form, editing: rule })} />}
         {view === 'activity' && <Activity {...shared} logs={logs} refreshLogs={refreshLogs} goToRules={(d) => { setRuleTab(d); setView('rules'); }} />}
         {view === 'ports' && <Ports {...shared} listening={listening} refresh={refreshPorts} openAdd={(init) => setAdd({ dir: 'in', ...init })} />}
         {view === 'history' && <History {...shared} history={history} restore={(h) => restore(h)}
           exportRules={() => fileAction(api.exportRules, (p) => 'Rules exported to ' + p)}
           importRules={() => fileAction(api.importRules, (e) => e.what)} />}
       </main>
-      {add && <AddRule {...shared} dir={add.dir} initial={add} onClose={() => setAdd(null)} />}
+      {add && <AddRule {...shared} dir={add.dir} initial={add} editing={add.editing} onClose={() => setAdd(null)} />}
       <Toast toast={toast} showCommands={showCommands} />
     </div>
   );
