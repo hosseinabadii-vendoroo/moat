@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Moat
+GenericName=Firewall
+Comment=See and change your firewall without the terminal
+Exec=moat %U
+Icon=moat
+Terminal=false
+Categories=System;Security;
+Keywords=firewall;ufw;ports;network;security;
+StartupWMClass=Moat

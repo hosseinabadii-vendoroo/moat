@@ -2,6 +2,22 @@
 
 All notable changes to Moat are listed here. Moat uses [semantic versioning](https://semver.org): MAJOR.MINOR.PATCH.
 
+## [0.2.1] - 2026-12-06
+
+### Fixed
+- "Blocked today" on Overview stopped at 300, because only the newest 300 log entries were counted. It now counts across up to 5,000 log lines, and shows a "+" if there are even more.
+
+## [0.2.0] - 2026-12-06
+
+### Added
+- Installable `.deb` package (`npm run deb`) with an app menu entry, an icon and a `moat` terminal command.
+- Its own password prompt: "Moat needs your password to view and change the firewall", through a polkit rule that allows only Moat's helper.
+
+### Changed
+- When installed, the root helper lives in `/usr/lib/moat`, owned by root. Moat checks this before asking for your password.
+- The sidebar stays in place while long screens scroll.
+- Long commands in messages wrap between words instead of mid-word.
+
 ## [0.1.0] - 2026-12-06
 
 First working version.

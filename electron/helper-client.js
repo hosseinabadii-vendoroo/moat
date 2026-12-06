@@ -1,11 +1,16 @@
 // Talks to helper/moat_helper.py over stdin/stdout, one JSON message per line.
 import { spawn } from 'node:child_process';
+import fs from 'node:fs';
 import readline from 'node:readline';
 
+// Where the .deb installs the helper. Its polkit policy names this exact path.
+export const INSTALLED_HELPER = '/usr/lib/moat/moat-helper';
+
 export class HelperClient {
-  constructor({ helperPath, demoStatePath }) {
+  constructor({ helperPath, demoStatePath, installed = false }) {
     this.helperPath = helperPath;
     this.demoStatePath = demoStatePath; // set = demo mode, no root
+    this.installed = installed; // true = run the root-owned helper directly
     this.proc = null;
     this.pending = new Map();
     this.nextId = 1;
@@ -18,9 +23,14 @@ export class HelperClient {
 
   start() {
     if (this.ready) return this.ready;
-    const args = this.demo
-      ? ['python3', ['-I', this.helperPath, '--demo', this.demoStatePath]]
-      : ['pkexec', ['/usr/bin/python3', '-I', this.helperPath]];
+    if (this.installed && !this.demo) {
+      const problem = checkRootOwned(this.helperPath);
+      if (problem) return Promise.reject(new Error(problem));
+    }
+    let args;
+    if (this.demo) args = ['python3', ['-I', this.helperPath, '--demo', this.demoStatePath]];
+    else if (this.installed) args = ['pkexec', [this.helperPath]];
+    else args = ['pkexec', ['/usr/bin/python3', '-I', this.helperPath]];
     this.proc = spawn(args[0], args[1], { stdio: ['pipe', 'pipe', 'pipe'] });
     let stderr = '';
     this.proc.stderr.on('data', (d) => { stderr += d.toString(); });
@@ -74,4 +84,16 @@ export class HelperClient {
       this.ready = null;
     }
   }
+}
+
+// Refuse to ask for root if anyone but root could have changed the helper.
+function checkRootOwned(file) {
+  let st;
+  try { st = fs.statSync(file); } catch {
+    return `Moat's helper is missing (${file}). Reinstall Moat.`;
+  }
+  if (st.uid !== 0 || (st.mode & 0o022) !== 0) {
+    return `Moat's helper (${file}) can be changed by a normal user, so Moat won't run it as root. Reinstall Moat.`;
+  }
+  return null;
 }

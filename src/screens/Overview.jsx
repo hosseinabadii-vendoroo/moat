@@ -6,11 +6,10 @@ import { exposure, formatTime, formatWhen, policyWord } from '../lib/view.js';
 
 const POLICY_LABEL = { deny: 'Block', reject: 'Refuse', allow: 'Allow' };
 
-export default function Overview({ fw, logs, listening, history, act, undo, busy, setView, showCommands }) {
+export default function Overview({ fw, logs, todayInfo, listening, history, act, undo, busy, setView, showCommands }) {
   const on = fw.enabled;
   const reachable = listening.filter((p) => exposure(p, fw).kind === 'open').length;
-  const today = new Date().toDateString();
-  const blockedToday = logs.filter((l) => l.verdict === 'block' && l.at && new Date(l.at).toDateString() === today).length;
+  const blockedToday = todayInfo.blockedToday.toLocaleString() + (todayInfo.capped ? '+' : '');
   const recentBlocked = logs.filter((l) => l.verdict === 'block').slice(0, 4);
   const policyOptions = (dir, order) => order.map((p) => ({ value: p, label: POLICY_LABEL[p], tip: TIPS[dir][p] }));
 

@@ -2,7 +2,7 @@ import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell } from 'electro
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { HelperClient } from './helper-client.js';
+import { HelperClient, INSTALLED_HELPER } from './helper-client.js';
 import { History } from './history.js';
 import {
   parseAdded, parseVerbose, parseLog, parseSs, specToCommand, ACTIONS, POLICIES
@@ -18,9 +18,17 @@ app.setName('Moat');
 const userData = app.getPath('userData');
 fs.mkdirSync(userData, { recursive: true });
 
+// Packaged: the helper sits next to the moat binary. When that is the .deb's
+// /usr/lib/moat, it is the root-owned copy the polkit policy names.
+// Running from the project folder: use the copy in helper/.
+const helperPath = app.isPackaged
+  ? path.join(path.dirname(fs.realpathSync(process.execPath)), 'moat-helper')
+  : path.join(root, 'helper', 'moat_helper.py');
+const INSTALLED = helperPath === INSTALLED_HELPER;
 const helper = new HelperClient({
-  helperPath: path.join(root, 'helper', 'moat_helper.py'),
-  demoStatePath: DEMO ? path.join(userData, 'demo-firewall.json') : null
+  helperPath,
+  demoStatePath: DEMO ? path.join(userData, 'demo-firewall.json') : null,
+  installed: INSTALLED
 });
 const history = new History(path.join(userData, DEMO ? 'history-demo.json' : 'history.json'));
 
@@ -30,6 +38,10 @@ const boundsFile = path.join(userData, 'window.json');
 function loadBounds() {
   try { return JSON.parse(fs.readFileSync(boundsFile, 'utf8')); } catch { return {}; }
 }
+
+// Installed icon first, then the one in the project folder.
+const ICON = ['/usr/share/icons/hicolor/512x512/apps/moat.png', path.join(root, 'build', 'icons', '512x512.png')]
+  .find((f) => fs.existsSync(f));
 
 function createWindow() {
   const saved = loadBounds();
@@ -41,6 +53,7 @@ function createWindow() {
     minWidth: 760,
     minHeight: 560,
     title: 'Moat',
+    icon: ICON,
     autoHideMenuBar: true,
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#0e1116' : '#f6f7f9',
     webPreferences: {
@@ -137,7 +150,19 @@ handle('moat:connect', async () => {
 
 handle('moat:state', readState);
 
-handle('moat:logs', async () => parseLog(await helper.request('logs', { lines: 600 })).slice(0, 300));
+// Count today's blocks over a long stretch of the log, but send only the newest
+// entries to the window. capped = the stretch ran out while still in today.
+const LOG_LINES = 5000;
+handle('moat:logs', async () => {
+  const text = await helper.request('logs', { lines: LOG_LINES });
+  const all = parseLog(text);
+  const today = new Date().toDateString();
+  const isToday = (l) => l.at && new Date(l.at).toDateString() === today;
+  const blockedToday = all.filter((l) => l.verdict === 'block' && isToday(l)).length;
+  const lineCount = text.split('\n').filter(Boolean).length;
+  const capped = lineCount >= LOG_LINES && all.length > 0 && isToday(all[all.length - 1]);
+  return { entries: all.slice(0, 300), blockedToday, capped };
+});
 
 handle('moat:listening', async () => parseSs(await helper.request('listening')));
 

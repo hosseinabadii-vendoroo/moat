@@ -36,7 +36,8 @@ export default function App() {
   const [conn, setConn] = useState({ status: 'connecting', error: '' });
   const [fw, setFw] = useState(null);
   const [history, setHistory] = useState([]);
-  const [logs, setLogs] = useState([]);
+  const [logInfo, setLogInfo] = useState({ entries: [], blockedToday: 0, capped: false });
+  const logs = logInfo.entries;
   const [listening, setListening] = useState([]);
   const [view, setView] = useState('overview');
   const [ruleTab, setRuleTab] = useState('in');
@@ -59,7 +60,7 @@ export default function App() {
     setFw(s);
     setHistory(h);
   }, []);
-  const refreshLogs = useCallback(() => api.logs().then(setLogs).catch((e) => showToast({ error: true, msg: 'Could not read the firewall log: ' + e.message })), [showToast]);
+  const refreshLogs = useCallback(() => api.logs().then(setLogInfo).catch((e) => showToast({ error: true, msg: 'Could not read the firewall log: ' + e.message })), [showToast]);
   const refreshPorts = useCallback(() => api.listening().then(setListening).catch((e) => showToast({ error: true, msg: 'Could not list listening apps: ' + e.message })), [showToast]);
 
   const connect = useCallback(async () => {
@@ -157,7 +158,7 @@ export default function App() {
       <Sidebar view={view} setView={setView} counts={counts} fw={fw} info={info} theme={theme} setTheme={setTheme}
         showCommands={showCommands} setShowCommands={setShowCommands} />
       <main className="main">
-        {view === 'overview' && <Overview {...shared} logs={logs} listening={listening} history={history} setView={setView}
+        {view === 'overview' && <Overview {...shared} logs={logs} todayInfo={logInfo} listening={listening} history={history} setView={setView}
           undo={(h) => restore(h, 'Undid: ' + h.what)} />}
         {view === 'rules' && <Rules {...shared} tab={ruleTab} setTab={setRuleTab} openAdd={() => setAdd({ dir: ruleTab })} />}
         {view === 'activity' && <Activity {...shared} logs={logs} refreshLogs={refreshLogs} goToRules={(d) => { setRuleTab(d); setView('rules'); }} />}

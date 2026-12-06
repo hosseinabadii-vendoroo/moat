@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+# Electron's sandbox helper must be setuid root to work.
+chown root:root /usr/lib/moat/chrome-sandbox
+chmod 4755 /usr/lib/moat/chrome-sandbox
+command -v update-desktop-database >/dev/null && update-desktop-database -q /usr/share/applications || true
+command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor || true
+exit 0

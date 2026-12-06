@@ -2,9 +2,29 @@
 
 A friendly desktop app for the **ufw** firewall on Ubuntu. Moat lets you see what your firewall is doing and change it without typing terminal commands. Each change still shows the exact `ufw` command it runs, so you can learn from it.
 
-Version **0.1.0** (see [CHANGELOG.md](CHANGELOG.md)).
+Version **0.2.1** (see [CHANGELOG.md](CHANGELOG.md)).
 
-## Run it
+## Install
+
+Build the package, then install it. Ubuntu asks for your password to install:
+
+```bash
+npm install
+npm run deb
+sudo apt install ./release/moat_0.2.1_amd64.deb
+```
+
+Moat then shows up in your app menu. You can also start it by typing `moat` in a terminal. It asks for your password once when it opens, so it can read and change the firewall.
+
+To remove it:
+
+```bash
+sudo apt remove moat
+```
+
+Your saved history and settings stay in `~/.config/Moat/`.
+
+## Run from the project folder
 
 You need Node.js 22 or newer, Python 3, and ufw.
 
@@ -63,8 +83,20 @@ This runs the parsing and rule-building tests (Node) and the helper's safety che
 
 Moat follows [semantic versioning](https://semver.org). Bump `version` in `package.json`, add a section to `CHANGELOG.md`, and tag the release (`git tag v0.1.0`).
 
-## Known limits in 0.1.0
+## How the package is put together
 
-- During development, the helper runs from this folder, and Ubuntu's password prompt says it wants to run `/usr/bin/python3`. A packaged release should install the helper to a root-owned location with its own polkit policy. Until then, only run Moat from a folder that only you can write to.
+`packaging/build-deb.sh` builds `release/moat_<version>_amd64.deb` from the Electron runtime in `node_modules`. Nothing is downloaded.
+
+| Installed file | What it is |
+|---|---|
+| `/usr/lib/moat/moat` | The app (Electron, renamed) |
+| `/usr/lib/moat/moat-helper` | The root helper, owned by root. Moat refuses to run it as root if anyone else could have changed it |
+| `/usr/share/polkit-1/actions/app.moat.helper.policy` | Lets `pkexec` run only that helper, with the message "Moat needs your password to view and change the firewall" |
+| `/usr/share/applications/moat.desktop` and `/usr/share/icons/hicolor/*/apps/moat.*` | App menu entry and icon |
+| `/usr/bin/moat` | Shortcut to start it from a terminal |
+
+## Known limits
+
+- When you run it from the project folder (`npm start`), the helper still runs from this folder, and Ubuntu's password prompt says it wants to run `/usr/bin/python3`. The installed package doesn't have this problem.
 - Routed (forwarding) rules are not shown or changed.
 - Reordering rules by dragging is not built yet.
