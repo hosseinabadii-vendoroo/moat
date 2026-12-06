@@ -2,6 +2,14 @@
 
 All notable changes to Moat are listed here. Moat uses [semantic versioning](https://semver.org): MAJOR.MINOR.PATCH.
 
+## [0.4.0] - 2026-12-06
+
+### Added
+- **About** screen: what Moat is, what you can use it for, how it keeps you safe, the versions it's built with (Electron, Chromium, Node.js, React, Vite, Python, ufw), and details about this computer. "Copy version details" puts them on the clipboard for bug reports.
+
+### Changed
+- **Listening apps** is split into tabs: Reachable, Blocked, and Only this computer, each with a count.
+
 ## [0.3.2] - 2026-12-06
 
 First release built and published by GitHub Actions. The app works the same as 0.3.1.

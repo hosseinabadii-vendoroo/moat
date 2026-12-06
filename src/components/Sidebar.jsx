@@ -6,7 +6,8 @@ const NAV = [
   { id: 'rules', label: 'Rules', icon: 'rules' },
   { id: 'activity', label: 'Activity', icon: 'activity' },
   { id: 'ports', label: 'Listening apps', icon: 'ports' },
-  { id: 'history', label: 'History', icon: 'history' }
+  { id: 'history', label: 'History', icon: 'history' },
+  { id: 'about', label: 'About', icon: 'info' }
 ];
 
 export default function Sidebar({ view, setView, counts, fw, info, theme, setTheme, showCommands, setShowCommands }) {

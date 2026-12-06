@@ -4,6 +4,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('moat', {
   info: () => ipcRenderer.invoke('moat:info'),
+  about: () => ipcRenderer.invoke('moat:about'),
   connect: () => ipcRenderer.invoke('moat:connect'),
   state: () => ipcRenderer.invoke('moat:state'),
   logs: () => ipcRenderer.invoke('moat:logs'),

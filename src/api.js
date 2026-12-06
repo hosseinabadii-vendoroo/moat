@@ -8,6 +8,7 @@ async function call(name, ...args) {
 
 export const api = {
   info: () => call('info'),
+  about: () => call('about'),
   connect: () => call('connect'),
   state: () => call('state'),
   logs: () => call('logs'),

@@ -151,6 +151,34 @@ function handle(name, fn) {
 
 handle('moat:info', async () => ({ version: pkg.version, demo: DEMO }));
 
+function osName() {
+  try {
+    const m = fs.readFileSync('/etc/os-release', 'utf8').match(/^PRETTY_NAME="?([^"\n]*)"?/m);
+    if (m) return m[1];
+  } catch { /* not Linux, or no os-release */ }
+  return `${process.platform} ${process.getSystemVersion()}`;
+}
+
+// Everything the About screen shows. ufw/Python versions come from the helper.
+handle('moat:about', async () => {
+  const tools = await helper.request('version').catch(() => ({ ufw: 'unknown', python: 'unknown' }));
+  return {
+    version: pkg.version,
+    description: pkg.description,
+    license: pkg.license,
+    homepage: pkg.homepage,
+    mode: DEMO ? 'demo' : INSTALLED ? 'installed' : 'project',
+    electron: process.versions.electron,
+    chrome: process.versions.chrome,
+    node: process.versions.node,
+    ufw: tools.ufw,
+    python: tools.python,
+    os: osName(),
+    arch: process.arch,
+    dataDir: userData
+  };
+});
+
 handle('moat:connect', async () => {
   await helper.start();
   return true;

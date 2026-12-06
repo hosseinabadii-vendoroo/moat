@@ -4,6 +4,7 @@ import Icon from './components/Icon.jsx';
 import Sidebar from './components/Sidebar.jsx';
 import Toast from './components/Toast.jsx';
 import Activity from './screens/Activity.jsx';
+import About from './screens/About.jsx';
 import AddRule from './screens/AddRule.jsx';
 import History from './screens/History.jsx';
 import Overview from './screens/Overview.jsx';
@@ -164,6 +165,7 @@ export default function App() {
           openEdit={(rule, form) => setAdd({ ...form, editing: rule })} />}
         {view === 'activity' && <Activity {...shared} logs={logs} refreshLogs={refreshLogs} goToRules={(d) => { setRuleTab(d); setView('rules'); }} />}
         {view === 'ports' && <Ports {...shared} listening={listening} refresh={refreshPorts} openAdd={(init) => setAdd({ dir: 'in', ...init })} />}
+        {view === 'about' && <About showToast={showToast} />}
         {view === 'history' && <History {...shared} history={history} restore={(h) => restore(h)}
           exportRules={() => fileAction(api.exportRules, (p) => 'Rules exported to ' + p)}
           importRules={() => fileAction(api.importRules, (e) => e.what)} />}

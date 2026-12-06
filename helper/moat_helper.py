@@ -81,6 +81,10 @@ class RealUfw:
     def status(self) -> dict[str, str]:
         return {'verbose': self.ufw('status', 'verbose'), 'added': self.ufw('show', 'added')}
 
+    def version(self) -> dict[str, str]:
+        first = self.ufw('version', check=False).strip().splitlines()
+        return {'ufw': first[0] if first else 'unknown', 'python': sys.version.split()[0]}
+
     def set_enabled(self, on: bool) -> str:
         return self.ufw('--force', 'enable') if on else self.ufw('disable')
 
@@ -145,6 +149,9 @@ class DemoUfw:
             out.append(t if SAFE_TOKEN.match(t) else "'" + t + "'")
         return 'ufw ' + ' '.join(out)
 
+    def version(self) -> dict[str, str]:
+        return {'ufw': 'ufw 0.36.2 (demo)', 'python': sys.version.split()[0]}
+
     def status(self) -> dict[str, str]:
         s = self.state
         verbose = 'Status: %s\nLogging: %s\nDefault: %s (incoming), %s (outgoing), disabled (routed)\n' % (
@@ -208,6 +215,8 @@ def handle(backend: Union[RealUfw, DemoUfw], req: dict[str, Any]) -> Result:
         return 'pong'
     if cmd == 'status':
         return backend.status()
+    if cmd == 'version':
+        return backend.version()
     if cmd == 'set_enabled':
         return backend.set_enabled(bool(a.get('on')))
     if cmd == 'set_default':

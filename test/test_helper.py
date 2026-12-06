@@ -64,6 +64,7 @@ class DemoProcessTest(unittest.TestCase):
 
         try:
             self.assertEqual(json.loads(p.stdout.readline())['result'], 'ready')
+            self.assertIn('ufw', ask({'id': 9, 'cmd': 'version'})['result']['ufw'])
             added = ask({'id': 1, 'cmd': 'status'})['result']['added']
             self.assertIn("ufw allow 80,443/tcp comment Nginx", added)
             self.assertTrue(ask({'id': 2, 'cmd': 'add_rule', 'args': {'spec': ['deny', 'from', '203.0.113.9', 'to', 'any'], 'insert': 1}})['ok'])
