@@ -2,7 +2,7 @@
 
 A friendly desktop app for the **ufw** firewall on Ubuntu. Moat lets you see what your firewall is doing and change it without typing terminal commands. Each change still shows the exact `ufw` command it runs, so you can learn from it.
 
-Version **0.3.1** (see [CHANGELOG.md](CHANGELOG.md)).
+Version **0.3.2** (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## Install
 
@@ -11,7 +11,7 @@ Download the latest `.deb` from the repo's **Releases** page, or build it yourse
 ```bash
 npm install
 npm run deb
-sudo apt install ./release/moat_0.3.1_amd64.deb
+sudo apt install ./release/moat_0.3.2_amd64.deb
 ```
 
 Moat then shows up in your app menu. You can also start it by typing `moat` in a terminal. It asks for your password once when it opens, so it can read and change the firewall.

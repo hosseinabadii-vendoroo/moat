@@ -2,6 +2,15 @@
 
 All notable changes to Moat are listed here. Moat uses [semantic versioning](https://semver.org): MAJOR.MINOR.PATCH.
 
+## [0.3.2] - 2026-12-06
+
+First release built and published by GitHub Actions. The app works the same as 0.3.1.
+
+### Changed
+- Each version tag now builds the `.deb` on GitHub and attaches it to a GitHub Release, with these notes.
+- The package build downloads Electron's runtime when it's missing, so it works on a fresh checkout.
+- Tests use example addresses only.
+
 ## [0.3.1] - 2026-12-06
 
 ### Fixed
