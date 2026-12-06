@@ -6,7 +6,7 @@ Version **0.3.1** (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## Install
 
-Build the package, then install it. Ubuntu asks for your password to install:
+Download the latest `.deb` from the repo's **Releases** page, or build it yourself. Ubuntu asks for your password to install:
 
 ```bash
 npm install
@@ -81,7 +81,12 @@ This runs the parsing and rule-building tests (Node) and the helper's safety che
 
 ## Versioning
 
-Moat follows [semantic versioning](https://semver.org). Bump `version` in `package.json`, add a section to `CHANGELOG.md`, and tag the release (`git tag v0.1.0`).
+Moat follows [semantic versioning](https://semver.org). To release:
+
+1. Bump `version` in `package.json` and add a section to `CHANGELOG.md`.
+2. Commit, then tag and push: `git tag -a v0.4.0 -m "Moat 0.4.0" && git push --follow-tags`.
+
+GitHub Actions (`.github/workflows/build-deb.yml`) then runs the tests, builds the `.deb` and publishes a GitHub Release with the package attached and the CHANGELOG section as the notes. Pushes to `main` also build the `.deb` and keep it on the run for 30 days.
 
 ## How the package is put together
 
