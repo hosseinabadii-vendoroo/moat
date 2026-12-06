@@ -16,6 +16,14 @@ LIB="$PKG/usr/lib/moat"
 echo "Building Moat $VERSION ($ARCH)"
 npx vite build >/dev/null
 
+# Newer Electron versions download their runtime on first use, so a fresh
+# checkout (like on GitHub Actions) may not have it yet. install.js checks it
+# against the package's checksums.
+if [ ! -x node_modules/electron/dist/electron ]; then
+  echo "Downloading the Electron runtime"
+  node node_modules/electron/install.js
+fi
+
 # Electron runtime, with the binary renamed and the default app removed.
 mkdir -p "$LIB"
 cp -a node_modules/electron/dist/. "$LIB/"
