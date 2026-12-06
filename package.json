@@ -13,7 +13,8 @@
     "start": "vite build && electron .",
     "start:demo": "vite build && cross-env MOAT_DEMO=1 electron .",
     "test": "node --test test/*.test.js && python3 -I -m unittest discover -s test -p 'test_*.py'",
-    "deb": "bash packaging/build-deb.sh"
+    "deb": "bash packaging/build-deb.sh",
+    "release": "bash packaging/release.sh"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^6.0.0",

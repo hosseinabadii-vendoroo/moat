@@ -83,10 +83,12 @@ This runs the parsing and rule-building tests (Node) and the helper's safety che
 
 Moat follows [semantic versioning](https://semver.org). To release:
 
-1. Bump `version` in `package.json` and add a section to `CHANGELOG.md`.
-2. Commit, then tag and push: `git tag -a v0.4.0 -m "Moat 0.4.0" && git push --follow-tags`.
+1. Bump `version` in `package.json`, add a section to `CHANGELOG.md`, and commit.
+2. Run `npm run release`.
 
-GitHub Actions (`.github/workflows/build-deb.yml`) then runs the tests, builds the `.deb` and publishes a GitHub Release with the package attached and the CHANGELOG section as the notes. Pushes to `main` and pull requests only run the tests. For a test package without releasing, use **Run workflow** on the Actions tab; the `.deb` is kept on that run for 30 days.
+That checks everything is committed and has a CHANGELOG section, runs the tests, **builds the `.deb` on your computer into `release/`**, then tags the version and pushes it. Nothing is downloaded.
+
+Pushing the tag also makes GitHub Actions (`.github/workflows/build-deb.yml`) build its own copy and publish a GitHub Release, with the CHANGELOG section as the notes. Pushes to `main` and pull requests only run the tests. For a test package on GitHub without releasing, use **Run workflow** on the Actions tab.
 
 ## How the package is put together
 
