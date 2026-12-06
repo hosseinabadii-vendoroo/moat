@@ -1,8 +1,9 @@
-# Builds the Moat .deb package.
-#  - Every push to main and every pull request: run the tests, build the .deb
-#    and keep it as a downloadable artifact on the run (30 days).
-#  - Every version tag (v1.2.3): the same, then publish a GitHub Release with
-#    the .deb attached and the matching CHANGELOG section as the notes.
+# Tests Moat, and builds and releases the .deb.
+#  - Push to main, pull request: run the tests only (fast).
+#  - Version tag (v1.2.3): run the tests, build the .deb and publish a GitHub
+#    Release with it attached and the matching CHANGELOG section as the notes.
+#  - "Run workflow" button: run the tests and build the .deb, kept on the run
+#    for 30 days, without releasing. For a test package.
 name: Build .deb
 
 on:
@@ -18,6 +19,9 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # Only tags and manual runs build the package.
+      PACKAGE: ${{ startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -42,9 +46,11 @@ jobs:
           fi
 
       - name: Build .deb
+        if: env.PACKAGE == 'true'
         run: npm run deb
 
       - name: Keep the .deb on this run
+        if: env.PACKAGE == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: moat-deb

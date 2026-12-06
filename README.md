@@ -86,7 +86,7 @@ Moat follows [semantic versioning](https://semver.org). To release:
 1. Bump `version` in `package.json` and add a section to `CHANGELOG.md`.
 2. Commit, then tag and push: `git tag -a v0.4.0 -m "Moat 0.4.0" && git push --follow-tags`.
 
-GitHub Actions (`.github/workflows/build-deb.yml`) then runs the tests, builds the `.deb` and publishes a GitHub Release with the package attached and the CHANGELOG section as the notes. Pushes to `main` also build the `.deb` and keep it on the run for 30 days.
+GitHub Actions (`.github/workflows/build-deb.yml`) then runs the tests, builds the `.deb` and publishes a GitHub Release with the package attached and the CHANGELOG section as the notes. Pushes to `main` and pull requests only run the tests. For a test package without releasing, use **Run workflow** on the Actions tab; the `.deb` is kept on that run for 30 days.
 
 ## How the package is put together
 
