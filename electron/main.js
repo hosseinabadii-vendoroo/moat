@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { HelperClient, INSTALLED_HELPER } from './helper-client.js';
 import { History } from './history.js';
 import {
-  parseAdded, parseVerbose, parseLog, parseSs, specToCommand, replacePlan, restorePlan, stepCommand, withoutComment, ACTIONS, POLICIES
+  parseAdded, parseVerbose, parseLog, parseSs, specToCommand, replacePlan, restorePlan, stepCommand, withoutComment, tightens, FLUSH_COMMAND, ACTIONS, POLICIES
 } from '../src/lib/ufw.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -226,6 +226,20 @@ async function replaceRule(specs, oldSpec, spec) {
   return plan.map(stepCommand).join(' && ');
 }
 
+// After a change that blocks more, with the firewall on, drop the open
+// connections so the new rules apply to them too (see tightens). The change
+// itself already worked, so a failure here only adds a note to the command.
+async function dropOpenConnections(change, enabledAfter, cmd) {
+  if (!enabledAfter || !tightens(change)) return cmd;
+  try {
+    await helper.request('flush_connections');
+    return `${cmd} && ${FLUSH_COMMAND}`;
+  } catch (e) {
+    console.error('Could not clear open connections:', e.message);
+    return `${cmd}  (open connections were not cleared: ${e.message})`;
+  }
+}
+
 // change: { kind, what, ...args }
 handle('moat:change', async (change) => {
   const before = snapshotOf(await readState());
@@ -264,6 +278,8 @@ handle('moat:change', async (change) => {
     default:
       throw new Error('Unknown change');
   }
+  const enabledAfter = change.kind === 'setEnabled' ? Boolean(change.on) : before.enabled;
+  cmd = await dropOpenConnections(change, enabledAfter, cmd);
   return history.add({ what, cmd, before });
 });
 
@@ -272,7 +288,7 @@ handle('moat:restore', async (id) => {
   if (!entry) throw new Error('That saved copy no longer exists.');
   const before = snapshotOf(await readState());
   const target = checkSnapshot(entry.before);
-  const cmd = await applySnapshot(before, target);
+  const cmd = await dropOpenConnections({ kind: 'restore' }, target.enabled, await applySnapshot(before, target));
   return history.add({ what: 'Restored rules to before: ' + entry.what, cmd, before });
 });
 
@@ -302,7 +318,7 @@ handle('moat:import', async () => {
   if (data.app !== 'moat') throw new Error('This file was not exported by Moat.');
   const target = checkSnapshot(data);
   const before = snapshotOf(await readState());
-  const cmd = await applySnapshot(before, target);
+  const cmd = await dropOpenConnections({ kind: 'restore' }, target.enabled, await applySnapshot(before, target));
   return history.add({ what: 'Imported rules from ' + path.basename(res.filePaths[0]), cmd, before });
 });
 

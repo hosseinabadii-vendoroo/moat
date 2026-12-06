@@ -50,6 +50,18 @@ class ValidateSpecTest(unittest.TestCase):
                 h.handle(backend, req)
 
 
+class FlushConnectionsTest(unittest.TestCase):
+    def test_demo_flush_is_a_no_op(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            backend = h.DemoUfw(os.path.join(d, 'state.json'))
+            self.assertEqual(h.handle(backend, {'cmd': 'flush_connections'}), 'ok')
+
+    def test_flush_message_layout(self) -> None:
+        # nlmsghdr (16 bytes) + nfgenmsg (4 bytes), type ctnetlink/delete.
+        self.assertEqual(h.CT_DELETE, 0x0102)
+        self.assertEqual(len(__import__('struct').pack('=IHHII', 20, h.CT_DELETE, 5, 1, 0)), 16)
+
+
 class DemoProcessTest(unittest.TestCase):
     def test_round_trip_over_stdio(self) -> None:
         state = os.path.join(tempfile.mkdtemp(), 'state.json')

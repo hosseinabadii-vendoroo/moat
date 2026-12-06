@@ -2,6 +2,11 @@
 
 All notable changes to Moat are listed here. Moat uses [semantic versioning](https://semver.org): MAJOR.MINOR.PATCH.
 
+## [0.4.1] - 2026-12-06
+
+### Fixed
+- **Turning the firewall back on now cuts off connections it should block.** ufw keeps letting through connections it already knows about, so anything opened while the firewall was off (or a rule was looser) kept working until you reconnected wifi. That let traffic leak around a VPN kill switch. Now, whenever a change blocks more (turning the firewall on, a stricter default, a new block rule, removing an allow rule, an edit, Undo, Restore or Import) and the firewall is on, Moat clears the open connections. Connections your rules allow carry on after a brief pause; the rest stop. The change's command shows this as `sudo conntrack -F`.
+
 ## [0.4.0] - 2026-12-06
 
 ### Added

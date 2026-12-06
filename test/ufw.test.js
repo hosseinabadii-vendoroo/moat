@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildSpec, specToCommand, tokenize, parseAdded, parseVerbose, parseLogLine, parseLog, parseSs,
-  validateForm, isValidPort, isValidAddress, addressMatches, portMatches, findMatchingRule
+  validateForm, isValidPort, isValidAddress, addressMatches, portMatches, findMatchingRule, tightens
 } from '../src/lib/ufw.js';
 
 test('builds simple and address rules', () => {
@@ -175,4 +175,18 @@ test('restore never switches the firewall off or opens extra holes', async () =>
   assert.ok(!plan2.some((s) => s.op === 'enable'));
   // Same rules, only a default changed: no rule churn.
   assert.deepEqual(restorePlan({ ...cur, outgoing: 'allow' }, cur).map(stepCommand), ['sudo ufw default deny outgoing']);
+});
+
+test('clears open connections only after changes that block more', () => {
+  assert.equal(tightens({ kind: 'setEnabled', on: true }), true);
+  assert.equal(tightens({ kind: 'setEnabled', on: false }), false);
+  assert.equal(tightens({ kind: 'setDefault', direction: 'outgoing', policy: 'deny' }), true);
+  assert.equal(tightens({ kind: 'setDefault', direction: 'outgoing', policy: 'allow' }), false);
+  assert.equal(tightens({ kind: 'addRule', spec: ['deny', 'out', '25/tcp'] }), true);
+  assert.equal(tightens({ kind: 'addRule', spec: ['allow', '22/tcp'] }), false);
+  assert.equal(tightens({ kind: 'deleteRule', spec: ['allow', 'out', 'on', 'tun0'] }), true);
+  assert.equal(tightens({ kind: 'deleteRule', spec: ['deny', 'out', '25/tcp'] }), false);
+  assert.equal(tightens({ kind: 'replaceRule' }), true);
+  assert.equal(tightens({ kind: 'restore' }), true);
+  assert.equal(tightens({ kind: 'setLogging', level: 'low' }), false);
 });

@@ -17,7 +17,8 @@ const SAFETY = [
   'You type your password once when Moat opens. Ubuntu asks for it, not Moat.',
   'Only a small helper runs as root. It accepts a fixed list of firewall commands and checks every word of a rule.',
   'Moat saves your rules before every change.',
-  'Undo and Restore change only what differs and never switch the firewall off.'
+  'Undo and Restore change only what differs and never switch the firewall off.',
+  'When a change blocks more, Moat also cuts off connections that are already open, so nothing keeps slipping through.'
 ];
 
 const MODE = {

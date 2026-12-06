@@ -197,6 +197,25 @@ export function restorePlan(cur, target) {
   return steps;
 }
 
+// Does this change block something that was let through before? If so, and
+// the firewall ends up on, Moat clears the open connections afterwards:
+// otherwise ufw keeps letting through connections it already knows about,
+// such as ones opened while the firewall was off.
+// change: as sent to moat:change, or { kind: 'restore' } for Undo/Restore/Import.
+export function tightens(change) {
+  switch (change.kind) {
+    case 'setEnabled': return Boolean(change.on);
+    case 'setDefault': return change.policy !== 'allow';
+    case 'addRule': return !OPENS.has(change.spec?.[0]);
+    case 'deleteRule': return OPENS.has(change.spec?.[0]);
+    case 'replaceRule':
+    case 'restore': return true;
+    default: return false;
+  }
+}
+
+export const FLUSH_COMMAND = 'sudo conntrack -F';
+
 export function stepCommand(step) {
   if (step.op === 'default') return `sudo ufw default ${step.policy} ${step.direction}`;
   if (step.op === 'enable') return step.on ? 'sudo ufw enable' : 'sudo ufw disable';

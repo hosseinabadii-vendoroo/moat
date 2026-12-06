@@ -70,6 +70,7 @@ flowchart LR
 - **The helper** (`helper/moat_helper.py`) is the only part that runs as root. It starts once through `pkexec`, accepts a fixed list of commands, checks every word of a rule, and runs ufw directly, never through a shell.
 - **Rules are read** from `ufw show added`, so they're shown in the same words you'd type. Rules are deleted by their wording, not by number, so the IPv4 and IPv6 copies of a rule go together.
 - **Restore** (and Undo, and Import) changes only the rules that differ, with the firewall on the whole time, so it never lets through more than the old or the new setup would.
+- **Open connections are cleared** after any change that blocks more while the firewall is on (turning it on, a stricter default, a block rule, removing an allow rule, an edit, Restore). ufw keeps letting through connections it already knows about, so without this, anything opened while the firewall was off would keep working, for example around a VPN kill switch. The helper does this directly through the kernel (the same as `sudo conntrack -F`), so no extra package is needed.
 
 ## Tests
 

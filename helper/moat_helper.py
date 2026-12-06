@@ -4,13 +4,17 @@
 Started once per app session through pkexec, so the user types their password
 once. It reads one JSON request per line on stdin and writes one JSON reply per
 line on stdout. It only runs a fixed list of ufw/ss commands, never a shell,
-and checks every argument before passing it on.
+and checks every argument before passing it on. It can also clear the kernel's
+list of open connections (see flush_connections).
 
 Run with --demo to simulate ufw with sample data (no root, nothing changes).
 """
+import errno
 import json
 import os
 import re
+import socket
+import struct
 import subprocess
 import sys
 from typing import Any, Optional, Union
@@ -27,6 +31,12 @@ SAFE_TOKEN = re.compile(r'^[A-Za-z0-9._:/,@%+=][A-Za-z0-9._:/,@%+=-]{0,63}$')  #
 SAFE_COMMENT = re.compile(r'^[^\x00-\x1f\'"\\]{0,120}$')
 APP_NAME = re.compile(r'^[A-Za-z0-9][A-Za-z0-9 ._+-]{0,40}$')
 KEYWORDS = {'in', 'out', 'on', 'from', 'to', 'port', 'proto', 'app', 'comment'}
+# Netlink message that clears the connection-tracking table, the same as
+# `conntrack -F`, built here so Moat doesn't need the conntrack package.
+NETLINK_NETFILTER = 12
+CT_DELETE = (1 << 8) | 2  # NFNL_SUBSYS_CTNETLINK, IPCTNL_MSG_CT_DELETE
+NLM_F_REQUEST, NLM_F_ACK = 0x1, 0x4
+NLMSG_ERROR = 2
 ENV = {'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LANG': 'C', 'LC_ALL': 'C'}
 
 
@@ -66,6 +76,29 @@ def without_comment(tokens: Spec) -> Spec:
         k = tokens.index('comment')
         return tokens[:k] + tokens[k + 2:]
     return tokens
+
+
+def flush_connections() -> str:
+    """Forget every open connection the kernel is tracking.
+
+    ufw lets through packets of connections it already knows about. Without
+    this, connections opened while the firewall was off (or a rule was looser)
+    keep working after it is turned back on, which defeats a VPN kill switch.
+    Allowed connections pick up again on their next packet; blocked ones stop.
+    """
+    with socket.socket(socket.AF_NETLINK, socket.SOCK_RAW, NETLINK_NETFILTER) as s:
+        s.settimeout(5)
+        for seq, family in enumerate((socket.AF_INET, socket.AF_INET6), 1):
+            header = struct.pack('=IHHII', 20, CT_DELETE, NLM_F_REQUEST | NLM_F_ACK, seq, 0)
+            s.send(header + struct.pack('=BBH', family, 0, 0))
+            reply = s.recv(4096)
+            kind = struct.unpack_from('=H', reply, 4)[0]
+            if kind != NLMSG_ERROR:
+                raise RuntimeError('unexpected reply while clearing connections')
+            err = -struct.unpack_from('=i', reply, 16)[0]
+            if err and err != errno.ENOENT:  # ENOENT: nothing tracked yet
+                raise RuntimeError('could not clear connections: ' + os.strerror(err))
+    return 'ok'
 
 
 class RealUfw:
@@ -113,6 +146,9 @@ class RealUfw:
 
     def listening(self) -> str:
         return self.run([SS, '-tulpnH'])
+
+    def flush_connections(self) -> str:
+        return flush_connections()
 
 
 class DemoUfw:
@@ -185,6 +221,9 @@ class DemoUfw:
                 self.save(); return 'ok'
         raise RuntimeError('Could not delete non-existent rule')
 
+    def flush_connections(self) -> str:
+        return 'ok'
+
     def logs(self, lines: int) -> str:
         return '\n'.join([
             'Dec  6 13:44:19 demo kernel: [UFW BLOCK] IN=wlp2s0 OUT= MAC= SRC=192.168.1.40 DST=192.168.1.20 PROTO=UDP SPT=57621 DPT=57621',
@@ -241,6 +280,8 @@ def handle(backend: Union[RealUfw, DemoUfw], req: dict[str, Any]) -> Result:
         return backend.logs(n)
     if cmd == 'listening':
         return backend.listening()
+    if cmd == 'flush_connections':
+        return backend.flush_connections()
     raise BadRequest('unknown command')
 
 
@@ -264,7 +305,7 @@ def main() -> None:
             rid = req.get('id')
             result = handle(backend, req)
             reply = {'id': rid, 'ok': True, 'result': result}
-        except (BadRequest, RuntimeError, ValueError, subprocess.TimeoutExpired) as e:
+        except (BadRequest, RuntimeError, ValueError, OSError, subprocess.TimeoutExpired) as e:
             reply = {'id': rid, 'ok': False, 'error': str(e)}
         print(json.dumps(reply), flush=True)
 
