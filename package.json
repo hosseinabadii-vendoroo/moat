@@ -1,0 +1,27 @@
+{
+  "name": "moat",
+  "productName": "Moat",
+  "version": "0.1.0",
+  "description": "A friendly desktop app for managing the ufw firewall on Ubuntu",
+  "type": "module",
+  "main": "electron/main.js",
+  "license": "MIT",
+  "scripts": {
+    "dev": "concurrently -k \"vite\" \"wait-on tcp:5173 && cross-env MOAT_DEV=1 electron .\"",
+    "dev:demo": "concurrently -k \"vite\" \"wait-on tcp:5173 && cross-env MOAT_DEV=1 MOAT_DEMO=1 electron .\"",
+    "build": "vite build",
+    "start": "vite build && electron .",
+    "start:demo": "vite build && cross-env MOAT_DEMO=1 electron .",
+    "test": "node --test test/*.test.js && python3 -I -m unittest discover -s test -p 'test_*.py'"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.0.0",
+    "concurrently": "^10.0.0",
+    "cross-env": "^10.0.0",
+    "electron": "^45.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "vite": "^8.0.0",
+    "wait-on": "^9.0.0"
+  }
+}
